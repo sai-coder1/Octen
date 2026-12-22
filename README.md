@@ -14,7 +14,7 @@ ResearchMate combines **FastAPI, the Octen Search SDK, and a custom thread-safe 
 
 ## Dashboard Preview
 
-![ResearchMate Dashboard](<img width="1888" height="860" alt="image" src="https://github.com/user-attachments/assets/97f2eb26-d324-4383-ba43-ca899ce85966" />)
+![ResearchMate Dashboard](https://github.com/user-attachments/assets/97f2eb26-d324-4383-ba43-ca899ce85966)
 
 ## Highlights
 
