@@ -1,323 +1,416 @@
-# ResearchMate — AI Research Assistant
+# ResearchMate — Research & Intelligence Assistant
 
-ResearchMate is a high-performance, editorial-grade AI research assistant and intelligence platform. It bridges real-time web retrieval with a fast, cached FastAPI backend and a clean, responsive vanilla JavaScript interface—providing researchers, developers, and analysts with structured, verified sources, article thumbnails, and curated daily intelligence.
+A lightweight research assistant that helps users discover web information and explore curated technology news briefings through a responsive dashboard.
 
----
+ResearchMate combines **FastAPI, the Octen Search SDK, and a custom thread-safe LRU cache** to retrieve and organize web search results while reducing repeated external API requests.
 
-## Table of Contents
+**Live Demo:** [ResearchMate Dashboard](https://octen-frontend.vercel.app/)
 
-- [Problem Statement & Motivation](#problem-statement--motivation)
-- [Key Features](#key-features)
-- [System Architecture](#system-architecture)
-- [Technology Stack](#technology-stack)
-- [Project Directory Structure](#project-directory-structure)
-- [Local Setup & Installation](#local-setup--installation)
-- [Environment Configuration](#environment-configuration)
-- [Running the Application](#running-the-application)
-- [API Reference](#api-reference)
-- [Testing](#testing)
-- [Known Limitations & Future Roadmap](#known-limitations--future-roadmap)
-- [License](#license)
+**Repository:** [GitHub – sai-coder1/Octen](https://github.com/sai-coder1/Octen)
 
 ---
 
-## Problem Statement & Motivation
+## Overview
 
-Modern web search engines are frequently burdened with sponsored placements, SEO bloat, and ad-heavy page designs that disrupt focused research. Researchers, engineers, and students need a distraction-free research interface that quickly retrieves verified primary sources, provides readable summaries, surfaces publisher metadata, and delivers daily news across core technology domains—without the overhead of heavy frontend frameworks or slow backend latencies.
+Finding relevant information across multiple websites can involve repetitive searches and unnecessary navigation.
 
-**ResearchMate** was built to solve this by combining:
-1. **Low-Latency Retrieval**: Direct integration with the Octen SDK for targeted web search and image extraction.
-2. **In-Memory Caching**: An LRU cache with time-to-live (TTL) expiration to eliminate redundant API calls and optimize rate limits.
-3. **Editorial Design System**: A responsive, readable layout inspired by news publications and intelligence feeds.
+ResearchMate provides a centralized interface for searching topics, exploring article sources, and viewing curated technology briefings.
 
----
+The backend uses an in-memory caching system to reuse previously retrieved search results when identical queries are requested again.
 
-## Key Features
+The project focuses on:
 
-- **AI-Powered Web Search**: Queries the web via the Octen SDK with configurable result counts (`3`, `5`, or `10` sources).
-- **Daily Intelligence Briefing**: Automatically aggregates and organizes breaking updates across four specialized channels:
-  - *AI & Research*
-  - *Global Tech*
-  - *Developer News*
-  - *Jobs & Internships*
-- **Real Article Thumbnails & Favicons**: Retrieves genuine publisher imagery and website favicons with native lazy-loading, strict URL sanitization, and graceful category-based fallbacks.
-- **Thread-Safe LRU Cache with TTL**:
-  - In-memory doubly linked list + hash map supporting thread-safe operations via locks.
-  - Configurable capacity (100 entries) and 10-minute expiration TTL.
-  - Comprehensive telemetry tracking hits, misses, evictions, and cache hit rates.
-- **Resilient Error & Rate-Limit Handling**:
-  - Automatically catches and maps `OctenRateLimitError` to HTTP 503 Service Unavailable with friendly client guidance.
-  - Input validation enforcing query length and count constraints through Pydantic schemas.
-- **Responsive Editorial Dashboard**:
-  - Desktop (3-column grid), tablet (2-column grid), and mobile (1-column grid).
-  - Shimmering skeleton loaders during network latency.
-  - Zero heavy frontend dependencies (pure HTML5, CSS3, and vanilla ES6+).
+- Backend API development using FastAPI.
+- External search API integration.
+- Custom LRU cache implementation using a dictionary and doubly linked list.
+- TTL-based cache expiration.
+- Thread-safe cache operations.
+- API validation, error handling, and logging.
+- A responsive frontend built with vanilla JavaScript.
+
+## Features
+
+### 1. Web Search
+
+- Search for topics using the Octen Search SDK.
+- Retrieve article titles, source URLs, highlights, and available images.
+- Configure the number of results returned.
+- Clean retrieved article highlights to remove duplicate headlines and unnecessary metadata.
+
+### 2. Daily Intelligence Briefing
+
+Provides curated search results across four default categories:
+
+- AI & Research
+- Global Tech
+- Developer News
+- Jobs & Internships
+
+Also supports personalized briefings using four unique topics selected from 12 predefined research topics.
+
+### 3. Custom LRU Cache
+
+Implemented an in-memory Least Recently Used (LRU) cache using:
+
+- Python dictionary for average O(1) key lookup.
+- Doubly linked list for O(1) insertion, removal, and recency updates.
+- Head and tail sentinel nodes for simplified list operations.
+- `threading.Lock` for synchronization of cache operations.
+
+**Cache configuration:**
+
+| Property | Value |
+|---|---|
+| Default capacity | 100 entries |
+| Default TTL | 600 seconds |
+| Eviction policy | Least Recently Used |
+| Storage | In-memory |
+| Synchronization | Threading Lock |
+
+### 4. TTL-Based Expiration
+
+Cached entries have an expiration time.
+
+When an entry is accessed, its expiration is checked. Expired entries are removed and treated as cache misses.
+
+Updating an existing entry refreshes its expiration time and moves it to the most recently used position.
+
+### 5. Cache Statistics
+
+The `/stats` endpoint exposes cache-related metrics:
+
+- Cache hits
+- Cache misses
+- Evictions
+- Cache hit rate
+- External API search attempts
+
+These metrics help observe cache behaviour and external API usage.
+
+### 6. Error Handling and Validation
+
+- Pydantic-based request and response validation.
+- Search query and result-count constraints.
+- Handling of external API rate limits.
+- Authentication and connection error handling.
+- Timeout handling.
+- Application logging for debugging and monitoring.
+
+### 7. Responsive Frontend
+
+- Built using HTML5, CSS3, and vanilla JavaScript.
+- Responsive desktop, tablet, and mobile layouts.
+- Dynamic article rendering.
+- Loading skeletons.
+- Article thumbnails and publisher favicons where available.
 
 ---
 
 ## System Architecture
 
-```mermaid
-flowchart TD
-    subgraph Client["Frontend Client (Port 5500)"]
-        UI["Editorial Workspace (HTML5 / CSS3)"]
-        JS["Client Controller (Vanilla JS / Fetch API)"]
-        UI <--> JS
-    end
-
-    subgraph Server["FastAPI Backend (Port 8000)"]
-        Router["APIRouter Layer"]
-        CORS["CORSMiddleware (Allow Origins 5500)"]
-        SearchService["Search Service (Octen Client)"]
-        NewsService["Daily Briefing Service"]
-        Cache["LRU Cache (Capacity 100, TTL 10m)"]
-        Schemas["Pydantic Validation (SearchResponse)"]
-
-        Router --> CORS
-        Router --> Schemas
-        Router --> SearchService
-        Router --> NewsService
-        NewsService --> SearchService
-        SearchService <--> Cache
-    end
-
-    subgraph External["External Intelligence"]
-        OctenAPI["Octen Search Engine API"]
-    end
-
-    JS -- "GET /search, /daily-briefing, /stats" --> Router
-    SearchService -- "HTTPS API Request (include_images=True)" --> OctenAPI
+```text
+                 USER
+                   |
+                   v
+       FRONTEND (HTML / CSS / JS)
+                   |
+              HTTP Requests
+                   |
+                   v
+          FASTAPI BACKEND
+                   |
+          +--------+--------+
+          |        |        |
+          v        v        v
+        Search   Briefing  Stats
+        Router   Router    Router
+          |        |
+          v        v
+       SEARCH SERVICE
+          |
+          v
+     NORMALIZE QUERY
+          |
+          v
+       LRU CACHE
+          |
+       +--+--+
+       |     |
+      HIT   MISS
+       |     |
+       v     v
+    Return  Octen Search
+    Cached     SDK
+    Result      |
+                v
+          PROCESS RESULTS
+                |
+                v
+          STORE IN CACHE
+                |
+                v
+          RETURN RESULTS
 ```
+
+### Backend Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| API routes | Handle HTTP requests and responses |
+| Search service | Coordinate search operations and caching |
+| News service | Manage default and custom briefing topics |
+| LRU cache | Store and retrieve cached results |
+| Pydantic schemas | Validate structured search responses |
+| Core configuration | Load environment variables |
+| Logging configuration | Configure application logging |
 
 ---
 
 ## Technology Stack
 
 ### Backend
-- **Language**: Python 3.10+ (tested on Python 3.14)
-- **API Framework**: [FastAPI](https://fastapi.tiangolo.com/) (ASGI, OpenAPI documentation)
-- **Web Server**: [Uvicorn](https://www.uvicorn.org/)
-- **Data Validation**: [Pydantic v2](https://docs.pydantic.dev/)
-- **Intelligence Provider**: [Octen SDK](https://octen.ai/)
-- **Testing**: [pytest](https://docs.pytest.org/), [httpx](https://www.python-httpx.org/) (via FastAPI `TestClient`)
+
+- Python 3.10+
+- FastAPI
+- Uvicorn
+- Pydantic
+- Octen Python SDK
+- Python threading and time modules
+- python-dotenv
+- pytest
+- HTTPX
 
 ### Frontend
-- **Markup**: Semantic HTML5 (accessible ARIA regions and labels)
-- **Styling**: Modern vanilla CSS3 (CSS Variables, Flexbox, CSS Grid, media queries)
-- **Logic**: Vanilla ECMAScript 6+ (Fetch API, asynchronous controllers, DOM manipulation)
+
+- HTML5
+- CSS3
+- Vanilla JavaScript (ES6+)
+- Fetch API
 
 ---
 
-## Project Directory Structure
+## Project Structure
 
 ```text
-research-assistant/
+Octen/
 │
 ├── backend/
 │   ├── api/
-│   │   ├── routes/
-│   │   │   ├── __init__.py
-│   │   │   ├── briefing.py         # GET /daily-briefing router
-│   │   │   ├── search.py           # GET /search router with Pydantic validation
-│   │   │   └── stats.py            # GET /stats telemetry router
-│   │   └── __init__.py
+│   │   └── routes/
+│   │       ├── search.py
+│   │       ├── briefing.py
+│   │       └── stats.py
+│   │
 │   ├── cache/
-│   │   ├── __init__.py
-│   │   ├── lru_cache.py            # Thread-safe LRU Cache with TTL & metrics
-│   │   ├── test_thread_safety.py   # Cache concurrency test
-│   │   └── test_ttl.py             # Cache expiration test
+│   │   ├── lru_cache.py
+│   │   ├── test_thread_safety.py
+│   │   └── test_ttl.py
+│   │
 │   ├── core/
-│   │   ├── __init__.py
-│   │   └── config.py               # Environment configuration & key loader
+│   │   └── config.py
+│   │
 │   ├── schemas/
-│   │   ├── __init__.py
-│   │   └── search.py               # Pydantic models (SearchResult, SearchResponse)
+│   │   └── search.py
+│   │
 │   ├── services/
-│   │   ├── __init__.py
-│   │   ├── news_service.py         # Curated daily channels controller
-│   │   └── search_service.py       # Octen integration, cache coordination & image extractor
-│   ├── logging_config.py           # Application logging configuration
-│   └── main.py                     # FastAPI application factory & CORS setup
+│   │   ├── search_service.py
+│   │   └── news_service.py
+│   │
+│   ├── logging_config.py
+│   └── main.py
 │
 ├── frontend/
-│   ├── app.js                      # Client API controllers, card rendering & skeletons
-│   ├── index.html                  # Accessible editorial workspace layout
-│   └── style.css                   # Responsive editorial design system
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
 │
 ├── tests/
-│   └── test_search.py              # Pytest test suite for validation, caching & rate limits
+│   └── test_search.py
 │
-├── .env.example                    # Template for required environment variables
-├── .gitignore                      # Git exclusion rules (.env, .venv, caches)
-├── requirements.txt                # Production and development dependencies
-├── test_news.py                    # Standalone verification script for news retrieval
-├── test_octen.py                   # Standalone verification script for Octen SDK
-└── README.md                       # Project documentation
+├── .env.example
+├── .gitignore
+├── requirements.txt
+├── serve_frontend.py
+├── test_news.py
+├── test_octen.py
+└── README.md
 ```
 
 ---
 
-## Local Setup & Installation
+## Installation and Setup
 
 ### Prerequisites
-- Python 3.10 or higher
-- PowerShell (Windows) or Bash (macOS/Linux)
-- An active [Octen API Key](https://octen.ai)
 
-### 1. Clone the Repository
-```powershell
+- Python 3.10 or higher
+- Git
+- An Octen API key
+
+### 1. Clone the repository
+
+```bash
 git clone https://github.com/sai-coder1/Octen.git
+
 cd Octen
 ```
 
-### 2. Create and Activate a Virtual Environment
-On **Windows PowerShell**:
+### 2. Create a virtual environment
+
+**Windows PowerShell:**
+
 ```powershell
 python -m venv .venv
+
 .\.venv\Scripts\Activate.ps1
 ```
 
-*(On macOS/Linux)*:
+**macOS/Linux:**
+
 ```bash
 python3 -m venv .venv
+
 source .venv/bin/activate
 ```
 
-### 3. Install Dependencies
-```powershell
+### 3. Install dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
----
+### 4. Configure environment variables
 
-## Environment Configuration
+Create a `.env` file using the example:
 
-Create a local `.env` file based on `.env.example`:
+**Windows:**
 
-**Windows PowerShell**:
 ```powershell
 Copy-Item .env.example .env
 ```
 
-*(On macOS/Linux)*:
+**macOS/Linux:**
+
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` in your editor and configure your credentials:
+Add your Octen API key:
+
 ```env
-# Octen API Key (Required for AI web search and daily briefings)
-OCTEN_API_KEY=your_actual_octen_api_key_here
+OCTEN_API_KEY=your_octen_api_key
 ```
 
-> [!WARNING]
-> Never commit your `.env` file or disclose API keys. The `.gitignore` file is configured to exclude all `.env` files.
+Keep your API key private. Never commit your `.env` file.
 
 ---
 
 ## Running the Application
 
-### 1. Start the FastAPI Backend
-From the root directory with the virtual environment activated:
-```powershell
+### 1. Start the backend
+
+From the project root:
+
+```bash
 python -m uvicorn backend.main:app --reload --port 8000
 ```
-The backend will be accessible at:
-- API Base URL: `http://127.0.0.1:8000`
-- Interactive OpenAPI Docs: `http://127.0.0.1:8000/docs`
 
-### 2. Start the Frontend
-The backend CORS configuration permits requests originating from port `5500`. Start a local web server serving the `frontend` folder:
+Backend:
 
-**Option A — Using Python built-in server (Port 5500)**:
-```powershell
+`http://127.0.0.1:8000`
+
+Interactive API documentation:
+
+`http://127.0.0.1:8000/docs`
+
+### 2. Start the frontend
+
+Open another terminal from the project root:
+
+```bash
 python -m http.server 5500 --directory frontend
 ```
 
-**Option B — Using VS Code Live Server**:
-Open the `frontend/index.html` file in VS Code and click **"Go Live"** (default port `5500`).
+Open:
 
-Navigate to `http://127.0.0.1:5500` in your browser.
+`http://127.0.0.1:5500`
 
 ---
 
 ## API Reference
 
-### 1. Search Web
-Retrieves search results matching a research query with optional article imagery.
+### 1. Search API
 
-- **Endpoint**: `GET /search`
-- **Query Parameters**:
-  - `q` (*string, required*): Search query (minimum 1 character).
-  - `count` (*integer, optional*): Number of results to return (range: 1 to 10, default: 3).
+**Endpoint:** `GET /search`
 
-**Example Request**:
+Retrieves web search results for a given query.
+
+**Parameters:**
+
+| Parameter | Type | Default | Constraints |
+|---|---|---|---|
+| q | String | Required | Minimum 1 character |
+| count | Integer | 3 | 1–10 |
+
+**Example:**
+
 ```http
-GET /search?q=quantum+computing&count=3 HTTP/1.1
-Host: 127.0.0.1:8000
+GET /search?q=Python&count=5
 ```
 
-**Example Response (200 OK)**:
+**Example response:**
+
 ```json
 {
-  "query": "quantum computing",
-  "count": 3,
+  "query": "Python",
+  "count": 1,
   "results": [
     {
-      "title": "Quantum Computing - IBM Research",
-      "url": "https://research.ibm.com/quantum",
-      "highlight": "IBM quantum processors and research updates...",
-      "favicon": "https://research.ibm.com/favicon.ico",
-      "image_url": "https://research.ibm.com/images/hero.jpg"
+      "title": "Python Documentation",
+      "url": "https://example.com",
+      "highlight": "Information about Python...",
+      "favicon": null,
+      "image_url": null
     }
   ]
 }
 ```
 
-**Status Codes**:
-- `200 OK`: Successful retrieval.
-- `400 Bad Request`: Invalid search parameters.
-- `422 Unprocessable Entity`: Validation failure (empty query or out-of-bounds count).
-- `503 Service Unavailable`: Upstream Octen rate limit encountered.
+### 2. Daily Briefing API
 
----
+**Endpoint:** `GET /daily-briefing`
 
-### 2. Daily Briefing
-Fetches curated breaking articles across core technology and engineering channels.
+Retrieves curated articles across four default categories.
 
-- **Endpoint**: `GET /daily-briefing`
-- **Query Parameters**: None.
+Custom topics can be provided using the `topics` query parameter. Exactly four unique topics must be selected from the approved topic list.
 
-**Example Response (200 OK)**:
+**Example:**
+
+```http
+GET /daily-briefing
+```
+
+**Example response:**
+
 ```json
 {
   "categories": {
-    "AI & Research": [
-      {
-        "title": "Latest Breakthroughs in Large Language Models",
-        "url": "https://example.com/article",
-        "highlight": "Researchers have demonstrated new inference scaling laws...",
-        "favicon": "https://example.com/favicon.ico",
-        "image_url": "https://example.com/cover.webp"
-      }
-    ],
+    "AI & Research": [],
     "Global Tech": [],
     "Developer News": [],
     "Jobs & Internships": []
   },
-  "total_articles": 12
+  "total_articles": 0
 }
 ```
 
----
+### 3. Statistics API
 
-### 3. Cache & System Telemetry
-Exposes operational metrics for backend cache performance and external API consumption.
+**Endpoint:** `GET /stats`
 
-- **Endpoint**: `GET /stats`
-- **Query Parameters**: None.
+Returns cache statistics and external API search attempts.
 
-**Example Response (200 OK)**:
+**Example response:**
+
 ```json
 {
   "cache": {
@@ -330,45 +423,68 @@ Exposes operational metrics for backend cache performance and external API consu
 }
 ```
 
+The statistics represent the current application process and are not persistent across restarts.
+
 ---
 
 ## Testing
 
-The project includes unit and integration tests covering parameter validation, cache behavior, and rate limit responses using `pytest` and FastAPI's `TestClient`.
+The project includes tests for API behaviour, input validation, caching, and external API error handling.
 
-To run the complete test suite:
-```powershell
+Run the test suite:
+
+```bash
 python -m pytest
 ```
 
-To run tests with detailed output:
-```powershell
+Run with verbose output:
+
+```bash
 python -m pytest -v
 ```
 
-To run individual cache verification scripts:
-```powershell
+Run individual cache verification scripts:
+
+```bash
 python -m backend.cache.test_ttl
+
 python -m backend.cache.test_thread_safety
 ```
 
 ---
 
-## Known Limitations & Future Roadmap
+## Current Limitations
 
-### Current Limitations
-- **In-Memory Cache**: The LRU cache resides in process memory; cache state resets when the Uvicorn process restarts.
-- **Upstream Thumbnail Availability**: Article thumbnail coverage relies on whether upstream web publishers provide OpenGraph / cover image tags in the Octen index (handled smoothly via fallback placeholders).
-- **CORS Scope**: CORS is strictly restricted to development origins (`http://127.0.0.1:5500` and `http://localhost:5500`). Production deployments require setting environment-specific allowed origins.
+- **In-memory caching:** Cache data is lost when the backend process restarts.
+- **Multiple workers:** Each worker process maintains its own independent cache.
+- **Cache observability:** Current statistics focus on cache hits, misses, evictions, hit rate, and API search attempts. Detailed latency and throughput measurements are not yet exposed.
+- **External dependency:** Search functionality depends on the availability and rate limits of the Octen service.
+- **Thumbnail availability:** Article images depend on the metadata returned by the upstream search provider.
+- **Deployment configuration:** CORS origins are currently configured for the development frontend and deployed Vercel frontend.
 
-### Future Roadmap
-- [ ] **Distributed Cache**: Introduce Redis backing for multi-worker production deployments.
-- [ ] **Saved Research Collections**: Local browser storage or database persistence for bookmarked articles.
-- [ ] **Export Capabilities**: Export search synthesis and citations to Markdown and BibTeX formats.
-- [ ] **Custom Topic Subscriptions**: Allow users to configure bespoke categories in their daily intelligence briefing.
+## Future Improvements
+
+- Add response-time metrics and reproducible cache benchmarks.
+- Expand LRU cache edge-case testing.
+- Add automated CI testing using GitHub Actions.
+- Improve cache statistics synchronization.
+- Introduce Redis for shared caching across multiple workers.
+- Add persistent saved research collections.
+- Support exporting research results to Markdown.
+- Add configurable research topic subscriptions.
 
 ---
 
-## License
+## Author
 
-This project is open-source under the MIT License.
+**Sai Tejaswini**
+
+B.Tech Computer Science and Engineering
+
+[GitHub](https://github.com/sai-coder1)
+
+[LinkedIn](https://www.linkedin.com/in/bhumireddy-saitejaswini/)
+
+---
+
+ResearchMate is an ongoing project focused on backend development, data structures, caching strategies, API integration, and practical software engineering.
