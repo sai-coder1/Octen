@@ -1333,8 +1333,15 @@ function renderHeroShowcase(articles) {
     if (heroCategoryBadge) heroCategoryBadge.textContent = leadArticle.category || "Research Intelligence";
     if (heroSourceDomain) heroSourceDomain.textContent = domain;
 
+    // Cleanly separate pipe-delimited source metadata (e.g. "Topic | Publisher | Org")
+    const rawTitle = (leadArticle.title || "Untitled Research Report").trim();
+    const titleParts = rawTitle.split(/\s*\|\s*/).filter(Boolean);
+    const displayHeadline = titleParts.length > 1 ? titleParts[0] : rawTitle;
+    const displayPublisher = titleParts.length > 1 ? titleParts.slice(1).join(" — ") : domain;
+
     if (heroTitleLink) {
-        heroTitleLink.textContent = leadArticle.title || "Untitled Research Report";
+        heroTitleLink.textContent = displayHeadline;
+        heroTitleLink.title = rawTitle;
         if (safeUrl) {
             heroTitleLink.href = safeUrl;
             heroTitleLink.target = "_blank";
@@ -1345,19 +1352,19 @@ function renderHeroShowcase(articles) {
         }
     }
 
-    if (heroAuthorName) heroAuthorName.textContent = domain;
-    if (heroMetaStatus) heroMetaStatus.textContent = "Octen Verified Intelligence";
+    if (heroAuthorName) heroAuthorName.textContent = displayPublisher;
+    if (heroMetaStatus) heroMetaStatus.textContent = domain;
 
-    // Dynamic background image or elegant dark gradient matching visual reference
+    // Restrained editorial background treatment (avoid overwhelming oversized photos)
     if (safeImage) {
-        heroLeadBanner.style.backgroundImage = `linear-gradient(180deg, rgba(11, 21, 54, 0.45) 0%, rgba(11, 21, 54, 0.92) 100%), url('${safeImage}')`;
+        heroLeadBanner.style.backgroundImage = `linear-gradient(105deg, rgba(20, 30, 24, 0.94) 0%, rgba(20, 30, 24, 0.84) 55%, rgba(20, 30, 24, 0.62) 100%), url('${safeImage}')`;
         heroLeadBanner.style.backgroundSize = "cover";
         heroLeadBanner.style.backgroundPosition = "center center";
     } else {
-        heroLeadBanner.style.backgroundImage = "linear-gradient(135deg, #0B1536 0%, #172A6B 100%)";
+        heroLeadBanner.style.backgroundImage = "linear-gradient(135deg, #18231C 0%, #24382B 100%)";
     }
 
-    // Secondary Floating Cards (Docked in Bottom-Right Corner)
+    // Secondary Story Cards (Integrated editorial strip below lead)
     if (heroFloatingCards) {
         heroFloatingCards.replaceChildren();
         const secondaryArticles = articles.slice(1, 3);
@@ -1365,7 +1372,7 @@ function renderHeroShowcase(articles) {
         if (secondaryArticles.length === 0) {
             heroFloatingCards.style.display = "none";
         } else {
-            heroFloatingCards.style.display = "flex";
+            heroFloatingCards.style.display = "grid";
             secondaryArticles.forEach((article) => {
                 heroFloatingCards.appendChild(createFloatingSubCard(article));
             });
